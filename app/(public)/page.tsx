@@ -28,6 +28,7 @@ export default async function SchedulePage({
   await extendSeriesHorizon(todayKey);
   await ensureTrainingTypes();
   const landingRows = await ensureLandingPlans();
+  const landingIds = new Set(landingRows.map((plan) => plan.id));
   const currentMonth = todayKey.slice(0, 7);
   const maxMonth = shiftMonth(currentMonth, 5);
   const rangeStart = etToUtc(todayKey, "00:00");
@@ -119,7 +120,12 @@ export default async function SchedulePage({
                   ? "trainings"
                   : "home"
         }
-        landingPlans={landingRows.map((plan) => ({
+        landingPlans={[
+          ...landingRows,
+          ...plans
+            .filter((plan) => !landingIds.has(plan.id))
+            .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
+        ].map((plan) => ({
           id: plan.id,
           name: plan.name,
           priceLabel: formatMoney(plan.priceCents),
