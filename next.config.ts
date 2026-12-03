@@ -3,7 +3,6 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   async redirects() {
     return [
-      { source: "/plans/:planId", destination: "/sessions/:planId", permanent: false },
       { source: "/admin/plans", destination: "/admin/sessions", permanent: false },
     ];
   },

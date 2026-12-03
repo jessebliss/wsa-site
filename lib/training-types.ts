@@ -7,6 +7,7 @@ import {
 } from "@/lib/private-quarterback";
 import { prisma } from "@/lib/prisma";
 import { offeringKey, offeringLabel, offeringRank } from "@/lib/schedule-filter";
+import { slugify } from "@/lib/slug";
 
 const KNOWN: Record<string, { name: string; description: string; sortOrder: number; colorProgram: string }> = {
   [PRIVATE_QUARTERBACK_KEY]: {
@@ -41,6 +42,17 @@ const KNOWN: Record<string, { name: string; description: string; sortOrder: numb
   },
 };
 
+async function freshTypeSlug(name: string, key: string) {
+  const preferred = key === INTRO_KEY ? "intro" : slugify(name) || "training";
+  let slug = preferred;
+  let n = 2;
+  while (await prisma.trainingType.findUnique({ where: { slug }, select: { id: true } })) {
+    slug = `${preferred}-${n}`;
+    n += 1;
+  }
+  return slug;
+}
+
 async function findOrCreateType(key: string, session: { program: string; title: string; kind: string }) {
   const known = KNOWN[key];
   const draft = known ?? {
@@ -58,6 +70,7 @@ async function findOrCreateType(key: string, session: { program: string; title: 
       data: {
         name: draft.name,
         description: draft.description,
+        slug: await freshTypeSlug(draft.name, key),
         offeringKey: key,
         colorProgram: draft.colorProgram,
         sortOrder: draft.sortOrder,

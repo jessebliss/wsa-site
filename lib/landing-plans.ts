@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { QUARTERBACK_PROGRAM, SPEED_PROGRAM } from "@/lib/private-quarterback";
+import { slugify } from "@/lib/slug";
 import type { BillingInterval } from "@prisma/client";
 
 /**
@@ -92,7 +93,7 @@ export async function ensureLandingPlans() {
   for (const spec of specs) {
     const existing = await prisma.plan.findUnique({ where: { seedKey: spec.seedKey } });
     if (!existing) {
-      await prisma.plan.create({ data: spec });
+      await prisma.plan.create({ data: { ...spec, slug: await freshPlanSlug(spec.name) } });
       continue;
     }
     if (spec.seedKey === "speed-monthly" && existing.name === "Speed & Agility Monthly") {
@@ -136,6 +137,17 @@ async function retireReplacedPlans() {
     where: { name: "Speed & Agility Monthly", NOT: { id: speed.id } },
   });
   for (const plan of oldSpeed) await deletePlanCopy(plan.id, plan.name);
+}
+
+async function freshPlanSlug(name: string) {
+  const base = slugify(name) || "plan";
+  let slug = base;
+  let n = 2;
+  while (await prisma.plan.findUnique({ where: { slug }, select: { id: true } })) {
+    slug = `${base}-${n}`;
+    n += 1;
+  }
+  return slug;
 }
 
 async function deletePlanCopy(id: string, name: string) {

@@ -8,7 +8,8 @@ import { CalendarLegend, legendItems } from "@/components/calendar-legend";
 import { DayEventsPanel } from "@/components/day-events";
 import { MonthCalendar, type CalendarBlock } from "@/components/month-calendar";
 import { type OpeningsByCoach } from "@/lib/availability";
-import { INTRO_NOTE, INTRO_PRICE_CENTS, isIntro } from "@/lib/intro";
+import { INTRO_KEY, INTRO_NOTE, INTRO_PRICE_CENTS, isIntro } from "@/lib/intro";
+import { coachSlug } from "@/lib/slug";
 import { formatMoney } from "@/lib/money";
 import {
   PRIVATE_QUARTERBACK_KEY,
@@ -156,6 +157,7 @@ function PrivateHourForm({
 }
 export type LandingPlanCard = {
   id: string;
+  slug: string;
   name: string;
   priceLabel: string;
   cadence: string;
@@ -163,8 +165,16 @@ export type LandingPlanCard = {
   yearly: boolean;
 };
 
-type ScheduleType = { id: string; name: string; description: string; offeringKey: string | null; sortOrder: number };
+type ScheduleType = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  offeringKey: string | null;
+  sortOrder: number;
+};
 type PathKey = "intro" | "private" | "group" | "flag" | "film" | "speed";
+type BookingPath = PathKey | "custom";
 type Stage = "home" | "intro" | "trainings" | "coach" | "calendar";
 
 /** Parent list. Girls Quarterback Training and Elite Quarterback Camp stay off it. */
@@ -187,8 +197,24 @@ function pathMatchesType(type: ScheduleType, key: Exclude<PathKey, "intro">) {
   return /film/i.test(name) || /film/i.test(offering);
 }
 
-function sessionOnPath(session: ScheduleSession, key: Exclude<PathKey, "intro">, typeId: string) {
+function pathForType(type: ScheduleType): Exclude<PathKey, "intro"> | "custom" {
+  return TRAININGS.find((item) => pathMatchesType(type, item.key))?.key ?? "custom";
+}
+
+function parentTrainings(types: ScheduleType[]) {
+  return types
+    .filter((type) => {
+      if (type.offeringKey === INTRO_KEY) return false;
+      if (hiddenFromParentList(type.name)) return false;
+      if (type.offeringKey && hiddenFromParentList(type.offeringKey)) return false;
+      return true;
+    })
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+}
+
+function sessionOnPath(session: ScheduleSession, key: Exclude<BookingPath, "intro">, typeId: string) {
   if (hiddenFromParentList(session.title) || hiddenFromParentList(session.program)) return false;
+  if (key === "custom") return Boolean(typeId) && session.typeId === typeId;
   if (typeId) return session.typeId === typeId;
   if (key === "private") return isPrivateQuarterback(session);
   if (key === "group") return session.kind === "GROUP" && session.program === QUARTERBACK_PROGRAM && !isIntro(session);
@@ -216,6 +242,10 @@ export function PublicSchedule({
   plans = [],
   types = [],
   landingPlans = [],
+  view = "home",
+  focusType = null,
+  focusCoach = "",
+  focusRole = "",
 }: {
   sessions: ScheduleSession[];
   todayKey: string;
@@ -235,6 +265,10 @@ export function PublicSchedule({
   plans?: PlanColorSource[];
   types?: ScheduleType[];
   landingPlans?: LandingPlanCard[];
+  view?: "home" | "intro" | "coaches" | "calendar";
+  focusType?: ScheduleType | null;
+  focusCoach?: string;
+  focusRole?: "" | "quarterback" | "athlete";
 }) {
   const startingCoach = isPlaceholderCoach(initialCoach) ? "" : initialCoach;
   const linkedPath: PathKey = (() => {
@@ -252,17 +286,26 @@ export function PublicSchedule({
         : initialStage === "trainings"
           ? "trainings"
           : "home";
-  const [stage, setStage] = useState<Stage>(opened);
-  const [path, setPath] = useState<PathKey>(startingCoach ? linkedPath : opened === "coach" || opened === "intro" ? "intro" : "group");
-  const [coach, setCoach] = useState(startingCoach);
-  const [flagRole, setFlagRole] = useState<"" | "quarterback" | "athlete">("");
+  const [localStage, setStage] = useState<Stage>(opened);
+  const [localPath, setPath] = useState<PathKey>(startingCoach ? linkedPath : opened === "coach" || opened === "intro" ? "intro" : "group");
+  const [localCoach] = useState(startingCoach);
+  const [localRole] = useState<"" | "quarterback" | "athlete">("");
+  const focusPath: BookingPath = focusType ? pathForType(focusType) : "group";
+  const stage: Stage = view === "calendar" ? "calendar" : view === "intro" || view === "coaches" ? "coach" : localStage;
+  const path: BookingPath = view === "intro" ? "intro" : view === "home" ? localPath : focusPath;
+  const coach = view === "calendar" ? focusCoach : localCoach;
+  const flagRole = view === "calendar" ? focusRole : localRole;
   const [month, setMonth] = useState(currentMonth);
   const [day, setDay] = useState("");
 
   const now = useMemo(() => new Date(nowIso), [nowIso]);
   const bookable = useMemo(() => openSessions(sessions, openings), [sessions, openings]);
   const activePath = path === "intro" ? null : path;
-  const activeTypeId = activePath ? types.find((type) => pathMatchesType(type, activePath))?.id ?? "" : "";
+  const activeTypeId = focusType
+    ? focusType.id
+    : activePath && activePath !== "custom"
+      ? types.find((type) => pathMatchesType(type, activePath))?.id ?? ""
+      : "";
   const coachesForPath = useMemo(() => {
     if (!activePath) return [];
     const order = Object.keys(portraits);
@@ -322,30 +365,13 @@ export function PublicSchedule({
     });
   }, [usesAvailability, day, coach, openings, sessions, now]);
 
-  function pickTraining(next: Exclude<PathKey, "intro">) {
-    if (next !== path) {
-      setCoach("");
-      setFlagRole("");
-      setDay("");
-      setMonth(currentMonth);
-    }
-    setPath(next);
-    setStage("coach");
-  }
-
-  function pickCoach(name: string, role?: "quarterback" | "athlete") {
-    if (isPlaceholderCoach(name)) return;
-    if (path === "intro") {
-      window.location.assign(`/book/intro?coach=${encodeURIComponent(name)}`);
-      return;
-    }
-    if (name !== coach || (role ?? "") !== flagRole) {
-      setDay("");
-      setMonth(currentMonth);
-    }
-    setFlagRole(path === "flag" ? role ?? "" : "");
-    setCoach(name);
-    setStage("calendar");
+  function coachHref(name: string, role?: "quarterback" | "athlete") {
+    if (isPlaceholderCoach(name)) return "";
+    if (path === "intro") return `/book/intro?coach=${encodeURIComponent(name)}`;
+    const type = focusType ?? (activePath && activePath !== "custom" ? types.find((item) => pathMatchesType(item, activePath)) : null);
+    if (!type?.slug) return "";
+    const roleQuery = role ? `?role=${role}` : "";
+    return `/training/${type.slug}/${coachSlug(name)}${roleQuery}`;
   }
 
   function back() {
@@ -370,11 +396,17 @@ export function PublicSchedule({
                 ? `${possessive(coach)} calendar`
                 : "Choose a day";
   const trail =
-    stage === "coach" || stage === "calendar"
-      ? path === "intro"
-        ? "Introduction session"
-        : TRAININGS.find((item) => item.key === path)?.label ?? ""
-      : "";
+    view === "intro"
+      ? "Introduction session"
+      : focusType && (view === "coaches" || view === "calendar")
+        ? focusType.name
+        : stage === "coach" || stage === "calendar"
+          ? path === "intro"
+            ? "Introduction session"
+            : path === "custom"
+              ? ""
+              : TRAININGS.find((item) => item.key === path)?.label ?? ""
+          : "";
   const progress =
     stage === "home"
       ? ""
@@ -458,7 +490,15 @@ export function PublicSchedule({
         {progress ? <p className="text-sm text-muted-foreground">{progress}</p> : null}
       </div>
       {trail ? <p className="mt-2 text-sm text-muted-foreground">{trail}</p> : null}
-      {stage !== "home" ? (
+      {view === "calendar" && focusType ? (
+        <Link href={`/training/${focusType.slug}`} className="mt-3 inline-flex min-h-12 items-center rounded-full bg-ink px-5 text-base font-semibold text-white">
+          Back
+        </Link>
+      ) : view === "coaches" || view === "intro" ? (
+        <Link href="/" className="mt-3 inline-flex min-h-12 items-center rounded-full bg-ink px-5 text-base font-semibold text-white">
+          Back
+        </Link>
+      ) : stage !== "home" ? (
         <button
           type="button"
           onClick={back}
@@ -466,6 +506,9 @@ export function PublicSchedule({
         >
           Back
         </button>
+      ) : null}
+      {view === "intro" ? (
+        <p className="mt-4 max-w-xl text-sm text-muted-foreground">{INTRO_NOTE} {formatMoney(INTRO_PRICE_CENTS)}.</p>
       ) : null}
       {stage === "calendar" && coach ? (
         <div data-selected-coach={coach} className="mt-4 flex items-center gap-4 rounded-2xl border-2 border-ink bg-background p-4">
@@ -490,13 +533,13 @@ export function PublicSchedule({
       {stage === "home" ? (
         <>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <button type="button" data-choice="new" onClick={() => { setPath("intro"); setStage("intro"); }} className={choiceClass}>
+            <Link href="/intro" data-choice="new" className={choiceClass}>
               <span className="block font-display text-3xl uppercase leading-none">New quarterback</span>
               <span className="mt-3 block text-sm leading-snug text-muted-foreground">
                 Start with the introduction session. {formatMoney(INTRO_PRICE_CENTS)}.
               </span>
               <span className={choiceAction}>Introduction session</span>
-            </button>
+            </Link>
             <button type="button" data-choice="existing" onClick={() => setStage("trainings")} className={choiceClass}>
               <span className="block font-display text-3xl uppercase leading-none">Existing client</span>
               <span className="mt-3 block text-sm leading-snug text-muted-foreground">
@@ -506,12 +549,12 @@ export function PublicSchedule({
             </button>
           </div>
           <div id="plans" className="mt-8 scroll-mt-24">
-            <h2 className="font-display text-4xl uppercase leading-none">Plans</h2>
+            <h2 className="font-display text-4xl uppercase leading-none"><Link href="/plans">Plans</Link></h2>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {landingPlans.map((plan) => (
                 <Link
                   key={plan.id}
-                  href={`/sessions/${plan.id}`}
+                  href={`/plans/${plan.slug}`}
                   data-plan={plan.name}
                   data-yearly={plan.yearly ? "yes" : undefined}
                   className={choiceClass}
@@ -545,12 +588,12 @@ export function PublicSchedule({
 
       {stage === "trainings" ? (
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {TRAININGS.filter((item) => !hiddenFromParentList(item.label)).map((item) => (
-            <button key={item.key} type="button" data-training={item.label} onClick={() => pickTraining(item.key)} className={choiceClass}>
-              <span className="block font-display text-3xl uppercase leading-none">{item.label}</span>
+          {parentTrainings(types).map((item) => (
+            <Link key={item.id} href={`/training/${item.slug}`} data-training={item.name} className={choiceClass}>
+              <span className="block font-display text-3xl uppercase leading-none">{item.name}</span>
               <span className="mt-3 block text-sm leading-snug text-muted-foreground">{item.description}</span>
               <span className={choiceAction}>Choose a coach</span>
-            </button>
+            </Link>
           ))}
         </div>
       ) : null}
@@ -570,13 +613,12 @@ export function PublicSchedule({
                 ) : (
                   <div className="mt-3 grid gap-3">
                     {people.map((person) => (
-                      <button
+                      <Link
                         key={`${role}-${person.name}`}
-                        type="button"
+                        href={coachHref(person.name, role)}
                         data-coach={person.name}
                         data-flag-role={role}
-                        aria-pressed={person.name === coach && flagRole === role}
-                        onClick={() => pickCoach(person.name, role)}
+                        aria-current={person.name === coach && flagRole === role ? "page" : undefined}
                         className={choiceClass}
                       >
                         <span className="flex items-center gap-4">
@@ -595,7 +637,7 @@ export function PublicSchedule({
                           </span>
                         </span>
                         <span className={choiceAction}>See the schedule</span>
-                      </button>
+                      </Link>
                     ))}
                   </div>
                 )}
@@ -610,13 +652,12 @@ export function PublicSchedule({
       {stage === "coach" && path !== "flag" && coachCards.length > 0 ? (
         <div className="mt-4 grid gap-3">
           {coachCards.map((person) => (
-            <button
+            <Link
               key={person.name}
-              type="button"
+              href={coachHref(person.name)}
               data-coach={person.name}
               data-price={person.price}
-              aria-pressed={person.name === coach}
-              onClick={() => pickCoach(person.name)}
+              aria-current={person.name === coach ? "page" : undefined}
               className={choiceClass}
             >
               <span className="flex items-center gap-4">
@@ -636,7 +677,7 @@ export function PublicSchedule({
                 </span>
               </span>
               <span className={choiceAction}>{path === "intro" ? "Continue to checkout" : "See the schedule"}</span>
-            </button>
+            </Link>
           ))}
         </div>
       ) : null}

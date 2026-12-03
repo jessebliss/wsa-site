@@ -5,6 +5,8 @@ import { DisclosurePanel } from "@/components/disclosure-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NameSlugFields } from "@/components/name-slug-fields";
+import { INTRO_KEY } from "@/lib/intro";
 import { ensureTrainingTypes, loadTrainingTypes } from "@/lib/training-types";
 import { prisma } from "@/lib/prisma";
 
@@ -34,10 +36,12 @@ export default async function TypesPage({
       <AdminError message={params.error} />
       <DisclosurePanel label="New type" hideLabel="Hide form" className="mt-4">
         <form action={createTrainingType} className="grid gap-3 rounded-2xl bg-white p-4">
-          <div>
-            <Label htmlFor="name">Name</Label>
-            <Input className="mt-1" id="name" name="name" required placeholder="Quarterback Training" />
-          </div>
+          <NameSlugFields
+            nameId="name"
+            slugId="slug"
+            namePlaceholder="Quarterback Training"
+            publicPath={(slug) => (slug ? `/training/${slug}` : "")}
+          />
           <div>
             <Label htmlFor="description">Description</Label>
             <Input className="mt-1" id="description" name="description" placeholder="One-on-one quarterback training." />
@@ -56,7 +60,13 @@ export default async function TypesPage({
               </p>
               <form action={updateTrainingType} className="mt-3 grid gap-3">
                 <input type="hidden" name="id" value={type.id} />
-                <Input name="name" defaultValue={type.name} required aria-label="Name" />
+                <NameSlugFields
+                  nameDefault={type.name}
+                  slugDefault={type.slug}
+                  nameId={`name-${type.id}`}
+                  slugId={`slug-${type.id}`}
+                  publicPath={(slug) => (type.offeringKey === INTRO_KEY ? "/intro" : slug ? `/training/${slug}` : "")}
+                />
                 <Input name="description" defaultValue={type.description} aria-label="Description" />
                 <Button type="submit" variant="outline">Save type</Button>
               </form>

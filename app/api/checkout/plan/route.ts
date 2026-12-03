@@ -72,7 +72,7 @@ export async function POST(request: Request) {
       mode: "subscription",
       customer_email: email,
       success_url: `${appUrl()}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${appUrl()}/sessions/${plan.id}?canceled=1`,
+      cancel_url: `${appUrl()}/plans/${plan.slug}?canceled=1`,
       line_items: [
         { price: priced.stripePriceId!, quantity: 1 },
         ...feeLines.map((line) => ({

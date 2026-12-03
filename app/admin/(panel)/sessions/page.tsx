@@ -6,6 +6,7 @@ import { ConfirmForm } from "@/components/confirm-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NameSlugFields } from "@/components/name-slug-fields";
 import { centsToDollarInput, formatMoney } from "@/lib/money";
 import { eventColor, planCadence, planIsUnlimited } from "@/lib/plan-options";
 import { prisma } from "@/lib/prisma";
@@ -86,10 +87,7 @@ export default async function SessionsAdmin({
       <AdminError message={params.error} />
       <DisclosurePanel label="Create new" hideLabel="Hide form" className="mt-4">
       <form action={savePlan} className="grid gap-3 rounded-2xl bg-white p-4 sm:grid-cols-2">
-        <div>
-          <Label htmlFor="name">Name</Label>
-          <Input className="mt-1" id="name" name="name" required />
-        </div>
+        <NameSlugFields nameId="name" slugId="slug" publicPath={(slug) => (slug ? `/plans/${slug}` : "")} />
         <TypeChoice id="typeId" types={types} />
         <div>
           <Label htmlFor="sessionsPerMonth">Times included</Label>
@@ -120,7 +118,15 @@ export default async function SessionsAdmin({
             <form action={savePlan} className="mt-3 grid gap-3 sm:grid-cols-2">
               <input type="hidden" name="id" value={plan.id} />
               <input type="hidden" name="sortOrder" value={plan.sortOrder} />
-              <Input name="name" defaultValue={plan.name} required aria-label="Name" />
+              <div className="sm:col-span-2 grid gap-3 sm:grid-cols-2">
+                <NameSlugFields
+                  nameDefault={plan.name}
+                  slugDefault={plan.slug}
+                  nameId={`name-${plan.id}`}
+                  slugId={`slug-${plan.id}`}
+                  publicPath={(slug) => (slug ? `/plans/${slug}` : "")}
+                />
+              </div>
               <TypeChoice id={`type-${plan.id}`} types={types} value={plan.typeId ?? ""} />
               <Input name="sessionsPerMonth" type="number" min={0} defaultValue={plan.sessionsPerMonth} required aria-label="Times included" />
               <Input name="price" defaultValue={centsToDollarInput(plan.priceCents)} required aria-label="Price" />

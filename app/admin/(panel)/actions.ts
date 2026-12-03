@@ -35,6 +35,8 @@ import {
 import { hourStartsForDay } from "@/lib/availability";
 import { hashPassword } from "@/lib/password";
 import { etDayKey, formatEtTime, shiftMonth } from "@/lib/time";
+import { slugify } from "@/lib/slug";
+import { INTRO_KEY } from "@/lib/intro";
 import { appUrl, normalizeEmail } from "@/lib/utils";
 import { Prisma, type BillingInterval } from "@prisma/client";
 
@@ -346,9 +348,11 @@ export async function savePlan(formData: FormData) {
     if (!Number.isInteger(data.sessionsPerMonth) || data.sessionsPerMonth < 0) {
       throw new Error("Times included has to be 0 or more. 0 means unlimited.");
     }
+    const slug = readSlug(formData, data.name);
+    await assertSlugFree("plan", slug, id);
     const plan = id
-      ? await prisma.plan.update({ where: { id }, data })
-      : await prisma.plan.create({ data });
+      ? await prisma.plan.update({ where: { id }, data: { ...data, slug } })
+      : await prisma.plan.create({ data: { ...data, slug } });
     await prisma.plan.updateMany({
       where: { program: data.program, NOT: { id: plan.id } },
       data: { color: data.color },
@@ -360,6 +364,7 @@ export async function savePlan(formData: FormData) {
     fail("/admin/sessions", error);
   }
   revalidatePath("/");
+  revalidatePath("/plans");
   revalidatePath("/admin/sessions");
   redirect("/admin/sessions");
 }
@@ -400,10 +405,13 @@ export async function createTrainingType(formData: FormData) {
     if (!name) throw new Error("Name the type.");
     const taken = await prisma.trainingType.findUnique({ where: { name } });
     if (taken) throw new Error("That type already exists.");
+    const slug = readSlug(formData, name);
+    await assertSlugFree("type", slug);
     const latest = await prisma.trainingType.findFirst({ orderBy: { sortOrder: "desc" }, select: { sortOrder: true } });
     await prisma.trainingType.create({
       data: {
         name,
+        slug,
         description,
         colorProgram: name,
         sortOrder: (latest?.sortOrder ?? 0) + 1,
@@ -426,13 +434,30 @@ export async function updateTrainingType(formData: FormData) {
     if (!name) throw new Error("Name the type.");
     const taken = await prisma.trainingType.findFirst({ where: { name, NOT: { id } } });
     if (taken) throw new Error("That type already exists.");
-    await prisma.trainingType.update({ where: { id }, data: { name, description } });
+    const slug = readSlug(formData, name);
+    await assertSlugFree("type", slug, id);
+    const current = await prisma.trainingType.findUnique({ where: { id }, select: { offeringKey: true } });
+    await prisma.trainingType.update({ where: { id }, data: { name, slug, description } });
+    if (current?.offeringKey === INTRO_KEY) revalidatePath("/intro");
   } catch (error) {
     fail("/admin/types", error);
   }
   revalidatePath("/");
   revalidatePath("/admin/types");
   redirect("/admin/types");
+}
+
+function readSlug(formData: FormData, title: string) {
+  const slug = slugify(String(formData.get("slug") ?? "") || title);
+  if (!slug) throw new Error("Enter a slug.");
+  return slug;
+}
+
+async function assertSlugFree(kind: "plan" | "type", slug: string, exceptId = "") {
+  const taken = kind === "plan"
+    ? await prisma.plan.findFirst({ where: { slug, ...(exceptId ? { NOT: { id: exceptId } } : {}) }, select: { id: true } })
+    : await prisma.trainingType.findFirst({ where: { slug, ...(exceptId ? { NOT: { id: exceptId } } : {}) }, select: { id: true } });
+  if (taken) throw new Error("That slug is already used. Choose another.");
 }
 
 export async function deleteTrainingType(formData: FormData) {

@@ -69,6 +69,7 @@ model Plan {
   id               String         @id @default(cuid())
   seedKey          String?        @unique
   name             String
+  slug             String         @unique
   program          String
   typeId           String?
   type             TrainingType?  @relation(fields: [typeId], references: [id], onDelete: Restrict)
@@ -343,6 +344,7 @@ model StaffUser {
 model TrainingType {
   id           String            @id @default(cuid())
   name         String            @unique
+  slug         String            @unique
   description  String            @default("")
   nextStep     String            @default("Choose a coach")
   offeringKey  String?           @unique
