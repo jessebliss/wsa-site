@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { toTransactionRow, TransactionRows } from "@/components/transaction-rows";
+import { ADMIN_DIAG_HEADER, ADMIN_DIAG_TOKEN, redactDiag } from "@/lib/admin-diag";
 import { recentInvoices } from "@/lib/invoices";
 import { prisma } from "@/lib/prisma";
 
@@ -7,6 +9,19 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Admin" };
 
 export default async function AdminHome() {
+  const diag = (await headers()).get(ADMIN_DIAG_HEADER) === ADMIN_DIAG_TOKEN;
+  try {
+    return await renderAdminHome();
+  } catch (error) {
+    const code = error && typeof error === "object" && "code" in error ? String((error as { code?: unknown }).code ?? "") : "";
+    const message = error instanceof Error ? `${error.name} ${code}: ${error.message}` : "unknown";
+    console.error("admin-overview", message);
+    if (diag) return <pre>overview {redactDiag(message)}</pre>;
+    throw error;
+  }
+}
+
+async function renderAdminHome() {
   const now = new Date();
   const [upcoming, active, pastDue, messages, transactions] = await Promise.all([
     prisma.trainingSession.count({ where: { status: "SCHEDULED", startsAt: { gte: now } } }),
