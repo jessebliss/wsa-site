@@ -1,5 +1,4 @@
 import type { NextAuthConfig } from "next-auth";
-import { ADMIN_DIAG_HEADER, ADMIN_DIAG_TOKEN } from "@/lib/admin-diag";
 
 export const authConfig = {
   trustHost: true,
@@ -9,7 +8,6 @@ export const authConfig = {
   callbacks: {
     authorized({ auth, request }) {
       const path = request.nextUrl.pathname;
-      if (path === "/admin" && request.headers.get(ADMIN_DIAG_HEADER) === ADMIN_DIAG_TOKEN) return true;
       if (path.startsWith("/admin/login")) return true;
       if (!path.startsWith("/admin")) return true;
       if (!auth?.user) return false;

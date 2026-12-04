@@ -1,7 +1,5 @@
-import { headers } from "next/headers";
 import { logout } from "@/app/admin/(panel)/actions";
 import { AdminNav } from "@/components/admin-nav";
-import { ADMIN_DIAG_HEADER, ADMIN_DIAG_TOKEN, redactDiag } from "@/lib/admin-diag";
 import { auth } from "@/lib/auth";
 
 const adminLinks: [string, string][] = [
@@ -19,18 +17,6 @@ const adminLinks: [string, string][] = [
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const diag = (await headers()).get(ADMIN_DIAG_HEADER) === ADMIN_DIAG_TOKEN;
-  try {
-    return await renderAdminLayout(children);
-  } catch (error) {
-    const message = error instanceof Error ? `${error.name}: ${error.message}` : "unknown";
-    console.error("admin-layout", message);
-    if (diag) return <pre>layout {redactDiag(message)}</pre>;
-    throw error;
-  }
-}
-
-async function renderAdminLayout(children: React.ReactNode) {
   const session = await auth();
   const coach = session?.user?.role === "coach";
   const links: [string, string][] = coach ? [["Availability", "/admin/availability"]] : adminLinks;

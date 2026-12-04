@@ -87,7 +87,7 @@ export default async function SessionsAdmin({
       <AdminError message={params.error} />
       <DisclosurePanel label="Create new" hideLabel="Hide form" className="mt-4">
       <form action={savePlan} className="grid gap-3 rounded-2xl bg-white p-4 sm:grid-cols-2">
-        <NameSlugFields nameId="name" slugId="slug" publicPath={(slug) => (slug ? `/plans/${slug}` : "")} />
+        <NameSlugFields nameId="name" slugId="slug" publicBase="/plans" />
         <TypeChoice id="typeId" types={types} />
         <div>
           <Label htmlFor="sessionsPerMonth">Times included</Label>
@@ -124,7 +124,7 @@ export default async function SessionsAdmin({
                   slugDefault={plan.slug}
                   nameId={`name-${plan.id}`}
                   slugId={`slug-${plan.id}`}
-                  publicPath={(slug) => (slug ? `/plans/${slug}` : "")}
+                  publicBase="/plans"
                 />
               </div>
               <TypeChoice id={`type-${plan.id}`} types={types} value={plan.typeId ?? ""} />

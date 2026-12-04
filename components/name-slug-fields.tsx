@@ -12,7 +12,8 @@ export function NameSlugFields({
   slugId,
   nameLabel = "Name",
   namePlaceholder,
-  publicPath,
+  publicBase = "",
+  fixedPath = "",
 }: {
   nameDefault?: string;
   slugDefault?: string;
@@ -20,7 +21,10 @@ export function NameSlugFields({
   slugId: string;
   nameLabel?: string;
   namePlaceholder?: string;
-  publicPath: (slug: string) => string;
+  /** Prefix for the public address, such as /plans or /training. */
+  publicBase?: string;
+  /** When set, the public address stays on this path. */
+  fixedPath?: string;
 }) {
   const seeded = slugDefault || slugify(nameDefault);
   const [name, setName] = useState(nameDefault);
@@ -32,7 +36,7 @@ export function NameSlugFields({
     if (!slugEdited) setSlug(slugify(value));
   }
 
-  const address = publicPath(slug);
+  const address = fixedPath || (publicBase && slug ? `${publicBase}/${slug}` : "");
 
   return (
     <>

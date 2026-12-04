@@ -40,7 +40,7 @@ export default async function TypesPage({
             nameId="name"
             slugId="slug"
             namePlaceholder="Quarterback Training"
-            publicPath={(slug) => (slug ? `/training/${slug}` : "")}
+            publicBase="/training"
           />
           <div>
             <Label htmlFor="description">Description</Label>
@@ -65,7 +65,8 @@ export default async function TypesPage({
                   slugDefault={type.slug}
                   nameId={`name-${type.id}`}
                   slugId={`slug-${type.id}`}
-                  publicPath={(slug) => (type.offeringKey === INTRO_KEY ? "/intro" : slug ? `/training/${slug}` : "")}
+                  publicBase={type.offeringKey === INTRO_KEY ? "" : "/training"}
+                  fixedPath={type.offeringKey === INTRO_KEY ? "/intro" : ""}
                 />
                 <Input name="description" defaultValue={type.description} aria-label="Description" />
                 <Button type="submit" variant="outline">Save type</Button>
